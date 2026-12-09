@@ -1,0 +1,102 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: #172339;
+  background: #f6f8fc;
+  font:
+    14px/1.45 'Segoe UI',
+    sans-serif;
+}
+main {
+  max-width: 560px;
+  margin: auto;
+  padding: 18px;
+}
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+h1,
+h2,
+h3 {
+  margin: 0 0 8px;
+  line-height: 1.2;
+}
+h1 {
+  font-size: 24px;
+}
+h2 {
+  font-size: 17px;
+}
+h3 {
+  font-size: 15px;
+}
+fieldset {
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  border: 0;
+}
+form,
+.acciones {
+  display: grid;
+  gap: 8px;
+}
+label {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0;
+  font-weight: 600;
+}
+select,
+input,
+button {
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid #64758d;
+  border-radius: 5px;
+  font: inherit;
+}
+select,
+input {
+  width: 100%;
+  color: inherit;
+  background: white;
+}
+button {
+  color: white;
+  background: #17477c;
+  border-color: #17477c;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.58;
+  cursor: default;
+}
+button.secundario {
+  background: white;
+  color: #17477c;
+}
+section {
+  margin: 14px 0;
+  padding: 12px;
+  background: white;
+  border: 1px solid #ccd5e2;
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+}
+.vista {
+  max-height: 260px;
+  overflow: auto;
+  margin-bottom: 10px;
+}
+:focus-visible {
+  outline: 3px solid #3b76b4;
+  outline-offset: 2px;
+}

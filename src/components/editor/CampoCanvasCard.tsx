@@ -42,6 +42,7 @@ import type { ZoomTipografico } from './zoom-tipografico'
 import type { PayloadMejorarCampo, ResultadoMejorarCampo } from '@/data'
 import type { BorradorCampo, DraftEntity } from '@/data/api/drafts.api'
 import type { DatosGeneralesField } from '@/types/plan'
+import type { Json } from '@/types/supabase'
 import type { ReactNode } from 'react'
 
 import { AIRequestComposer } from '@/components/ia/AIRequestComposer'
@@ -51,6 +52,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { valorNarrativo } from '@/data/api/campos-academicos.api'
 import { useAIImproveField } from '@/data/hooks/useAI'
 import { useDeleteFieldDraft } from '@/data/hooks/useDrafts'
 import {
@@ -113,6 +115,7 @@ export function CampoCanvasCard({
   highlights = [],
   destacado = false,
   placeholder,
+  revision,
   onAplicar,
 }: {
   campo: DatosGeneralesField
@@ -122,7 +125,8 @@ export function CampoCanvasCard({
   highlights?: Array<CommentHighlight>
   destacado?: boolean
   placeholder?: string
-  onAplicar: (html: string) => Promise<boolean>
+  revision?: Json
+  onAplicar: (html: string, revision: Json) => Promise<boolean>
 }) {
   const [expanded, setExpanded] = useState(false)
   // La lupa sólo existe mientras la tarjeta está ampliada, así que su paso sólo
@@ -151,6 +155,7 @@ export function CampoCanvasCard({
       placeholder={placeholder}
       zoom={zoom}
       onToggleExpand={() => setExpanded((prev) => !prev)}
+      revision={revision}
       onAplicar={onAplicar}
     />
   )
@@ -202,6 +207,7 @@ function CanvasBody({
   placeholder,
   zoom,
   onToggleExpand,
+  revision,
   onAplicar,
 }: {
   campo: DatosGeneralesField
@@ -214,7 +220,8 @@ function CanvasBody({
   placeholder?: string
   zoom: ZoomTipografico
   onToggleExpand: () => void
-  onAplicar: (html: string) => Promise<boolean>
+  revision?: Json
+  onAplicar: (html: string, revision: Json) => Promise<boolean>
 }) {
   const canEdit = Boolean(campo.canEdit)
   const canUseIA = Boolean(campo.canUseIA)
@@ -234,6 +241,7 @@ function CanvasBody({
   const [, force] = useState(0)
 
   const savedHtmlRef = useRef('')
+  const revisionRef = useRef<Json>(revision ?? null)
   const promptInputRef = useRef<HTMLTextAreaElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const readOnlyRef = useRef<HTMLDivElement>(null)
@@ -332,9 +340,26 @@ function CanvasBody({
         editorActual?.isEmpty ?? contenidoInicialVacio,
     }) ?? contenidoInicialVacio
 
+  useEffect(() => {
+    if (
+      !editor ||
+      borrador ||
+      JSON.stringify(revisionRef.current) === JSON.stringify(revision ?? null)
+    )
+      return
+    if (sanitizeHtml(editor.getHTML()) !== savedHtmlRef.current) return
+
+    editor.commands.setContent(htmlFromPossiblyPlainText(campo.value), {
+      emitUpdate: false,
+    })
+    savedHtmlRef.current = sanitizeHtml(editor.getHTML())
+    revisionRef.current = revision ?? null
+  }, [editor, borrador, revision, campo.value])
+
   const guardarHtml = async (html: string) => {
-    const ok = await onAplicar(html)
+    const ok = await onAplicar(html, revisionRef.current)
     if (!ok) return false
+    revisionRef.current = valorNarrativo(revisionRef.current, html)
     savedHtmlRef.current = html
     if (borrador) {
       void deleteDraft.mutateAsync({

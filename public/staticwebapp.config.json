@@ -6,6 +6,8 @@
     "rewrite": "/index.html",
     "exclude": [
       "/assets/*",
+      "/word.html",
+      "/word/*",
       "/*.css",
       "/*.js",
       "/*.ico",

@@ -45,6 +45,10 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
+      input: {
+        app: fileURLToPath(new URL('./index.html', import.meta.url)),
+        word: fileURLToPath(new URL('./word.html', import.meta.url)),
+      },
       output: {
         manualChunks(id) {
           if (

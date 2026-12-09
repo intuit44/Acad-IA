@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
+  xsi:type="TaskPaneApp">
+  <Id>3b6c738f-af92-45ca-a482-4fff4895e79b</Id>
+  <Version>1.1.0.0</Version>
+  <ProviderName>Acad-IA</ProviderName>
+  <DefaultLocale>es-MX</DefaultLocale>
+  <DisplayName DefaultValue="Acad-IA"/>
+  <Description DefaultValue="Consulta y corrige las secciones de Acad-IA desde Word."/>
+  <IconUrl DefaultValue="https://localhost:5173/logo192.png"/>
+  <HighResolutionIconUrl DefaultValue="https://localhost:5173/logo512.png"/>
+  <SupportUrl DefaultValue="https://localhost:5173/"/>
+  <Hosts><Host Name="Document"/></Hosts>
+  <Requirements><Sets><Set Name="WordApi" MinVersion="1.5"/></Sets></Requirements>
+  <DefaultSettings><SourceLocation DefaultValue="https://localhost:5173/word.html"/></DefaultSettings>
+  <Permissions>ReadWriteDocument</Permissions>
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
+    xsi:type="VersionOverridesV1_0">
+    <Hosts>
+      <Host xsi:type="Document">
+        <DesktopFormFactor>
+          <FunctionFile resid="AcadIA.Url"/>
+          <ExtensionPoint xsi:type="PrimaryCommandSurface">
+            <OfficeTab id="TabHome">
+              <Group id="AcadIA.Group">
+                <Label resid="AcadIA.Label"/>
+                <Icon><bt:Image size="16" resid="AcadIA.Icon16"/><bt:Image size="32" resid="AcadIA.Icon32"/><bt:Image size="80" resid="AcadIA.Icon80"/></Icon>
+                <Control xsi:type="Button" id="AcadIA.Abrir">
+                  <Label resid="AcadIA.Label"/>
+                  <Supertip><Title resid="AcadIA.Label"/><Description resid="AcadIA.Descripcion"/></Supertip>
+                  <Icon><bt:Image size="16" resid="AcadIA.Icon16"/><bt:Image size="32" resid="AcadIA.Icon32"/><bt:Image size="80" resid="AcadIA.Icon80"/></Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <TaskpaneId>AcadIA.Panel</TaskpaneId>
+                    <SourceLocation resid="AcadIA.Url"/>
+                  </Action>
+                </Control>
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+    </Hosts>
+    <Resources>
+      <bt:Images>
+        <bt:Image id="AcadIA.Icon16" DefaultValue="https://localhost:5173/word/icon16.png"/>
+        <bt:Image id="AcadIA.Icon32" DefaultValue="https://localhost:5173/word/icon32.png"/>
+        <bt:Image id="AcadIA.Icon80" DefaultValue="https://localhost:5173/word/icon80.png"/>
+      </bt:Images>
+      <bt:Urls><bt:Url id="AcadIA.Url" DefaultValue="https://localhost:5173/word.html"/></bt:Urls>
+      <bt:ShortStrings><bt:String id="AcadIA.Label" DefaultValue="Acad-IA"/></bt:ShortStrings>
+      <bt:LongStrings><bt:String id="AcadIA.Descripcion" DefaultValue="Abre Acad-IA para consultar y editar secciones."/></bt:LongStrings>
+    </Resources>
+  </VersionOverrides>
+</OfficeApp>

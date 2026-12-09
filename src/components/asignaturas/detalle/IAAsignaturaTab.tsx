@@ -8,6 +8,7 @@ import type {
   AIChatMessage,
   AIChatSendPayload,
 } from '@/components/ia/AIChatWorkspace'
+import type { Json } from '@/types/supabase'
 
 import { AIChatWorkspace } from '@/components/ia/AIChatWorkspace'
 import {
@@ -31,6 +32,7 @@ import {
   resolverResultadoCancelacion,
 } from '@/data/api/openaiResponses.api'
 import { useAsignaturaCapabilities } from '@/data/auth/planCapabilities'
+import { useGuardarCampoAcademico } from '@/data/hooks/useGuardarCampoAcademico'
 import { usePlan } from '@/data/hooks/usePlans'
 import { qk } from '@/data/query/keys'
 import { getBibliotecaInstitutionalHref } from '@/features/bibliografia/nueva/lib'
@@ -558,6 +560,7 @@ function SubjectSuggestionList({
   const listRef = useRef<HTMLDivElement>(null)
   const { data: asignatura } = useSubject(asignaturaId)
   const updateAsignatura = useUpdateAsignatura()
+  const guardarCampo = useGuardarCampoAcademico('asignatura', asignaturaId)
   const updateRecommendation = useUpdateSubjectRecommendation()
 
   useGSAP(
@@ -586,47 +589,37 @@ function SubjectSuggestionList({
 
   const handleApply = async (sug: any) => {
     const parsedValue = tryParseChatValue(sug.newValue)
-    let patchData = {}
+    const clave = sug.key
 
-    if (sug.key === 'contenido_tematico') {
-      patchData = { contenido_tematico: parsedValue }
-    } else if (sug.key === 'criterios_de_evaluacion') {
-      patchData = { criterios_de_evaluacion: parsedValue }
-    } else if (sug.key === 'ciclo') {
-      const ciclo =
-        typeof parsedValue === 'number'
-          ? parsedValue
-          : Number.parseInt(String(parsedValue).match(/\d+/)?.[0] ?? '', 10)
-      if (!Number.isInteger(ciclo) || ciclo < 1) {
-        throw new Error('La propuesta de ciclo no tiene un número válido.')
-      }
-      // `ciclo` es la etiqueta académica que vive en `datos`; el mapa y la
-      // seriación dependen de la columna canónica `numero_ciclo`.
-      patchData = {
-        numero_ciclo: ciclo,
-        datos: {
-          ...(asignatura?.datos
-            ? (asignatura.datos as Record<string, unknown>)
-            : {}),
-          ciclo: parsedValue,
-        },
-      }
+    if (clave === 'contenido_tematico' || clave === 'criterios_de_evaluacion') {
+      await updateAsignatura.mutateAsync({
+        asignaturaId,
+        patch: { [clave]: parsedValue },
+      })
     } else {
-      patchData = {
-        datos: {
-          ...(asignatura?.datos
-            ? (asignatura.datos as Record<string, unknown>)
-            : {}),
-          [sug.key]: parsedValue,
-        },
+      const datos = asignatura?.datos as Record<string, Json> | null | undefined
+      let numeroCiclo: number | undefined
+      if (clave === 'ciclo') {
+        numeroCiclo =
+          typeof parsedValue === 'number'
+            ? parsedValue
+            : Number.parseInt(String(parsedValue).match(/\d+/)?.[0] ?? '', 10)
+        if (!Number.isInteger(numeroCiclo) || numeroCiclo < 1) {
+          throw new Error('La propuesta de ciclo no tiene un número válido.')
+        }
+      }
+      if (
+        !(await guardarCampo(
+          clave,
+          datos?.[clave] ?? null,
+          parsedValue as Json,
+          null,
+          numeroCiclo,
+        ))
+      ) {
+        throw new Error('No se pudo aplicar la sugerencia.')
       }
     }
-
-    await updateAsignatura.mutateAsync({
-      asignaturaId,
-      patch: patchData as any,
-    })
-
     await updateRecommendation.mutateAsync({
       mensajeId: sug.messageId,
       campoAfectado: sug.key,

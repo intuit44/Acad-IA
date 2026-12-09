@@ -2,6 +2,7 @@ import { Check, Loader2, BookOpen, Clock, ListChecks } from 'lucide-react'
 import { useState } from 'react'
 
 import type { IASugerencia } from '@/types/asignatura'
+import type { Json } from '@/types/supabase'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -9,6 +10,7 @@ import {
   useSubject,
   useUpdateSubjectRecommendation,
 } from '@/data'
+import { useGuardarCampoAcademico } from '@/data/hooks/useGuardarCampoAcademico'
 import { cn } from '@/lib/utils'
 
 interface ImprovementCardProps {
@@ -25,6 +27,7 @@ export function ImprovementCard({
 }: ImprovementCardProps) {
   const { data: asignatura } = useSubject(asignaturaId)
   const updateAsignatura = useUpdateAsignatura()
+  const guardarCampo = useGuardarCampoAcademico('asignatura', asignaturaId)
   const updateRecommendation = useUpdateSubjectRecommendation()
 
   const [isApplying, setIsApplying] = useState(false)
@@ -34,31 +37,26 @@ export function ImprovementCard({
 
     setIsApplying(true)
     try {
-      // 1. Identificar a qué columna debe ir el guardado
-      let patchData = {}
-
-      if (sug.campoKey === 'contenido_tematico') {
-        // Se guarda directamente en la columna contenido_tematico
-        patchData = { contenido_tematico: sug.valorSugerido }
-      } else if (sug.campoKey === 'criterios_de_evaluacion') {
-        // Se guarda directamente en la columna criterios_de_evaluacion
-        patchData = { criterios_de_evaluacion: sug.valorSugerido }
+      const clave = sug.campoKey
+      if (
+        clave === 'contenido_tematico' ||
+        clave === 'criterios_de_evaluacion'
+      ) {
+        await updateAsignatura.mutateAsync({
+          asignaturaId,
+          patch: { [clave]: sug.valorSugerido },
+        })
       } else {
-        // Otros campos (ciclo, fines, etc.) se siguen guardando en el JSON de la columna 'datos'
-        patchData = {
-          datos: {
-            ...(asignatura.datos as Record<string, unknown>),
-            [sug.campoKey]: sug.valorSugerido,
-          },
-        }
+        const datos = asignatura.datos as Record<string, Json> | null
+        if (
+          !(await guardarCampo(
+            clave,
+            datos?.[clave] ?? null,
+            sug.valorSugerido,
+          ))
+        )
+          return
       }
-
-      // 2. Ejecutar la actualización con la estructura correcta
-      await updateAsignatura.mutateAsync({
-        asignaturaId: asignaturaId,
-        patch: patchData as any,
-      })
-
       // 3. Marcar la recomendación como aplicada
       await updateRecommendation.mutateAsync({
         mensajeId: sug.messageId,

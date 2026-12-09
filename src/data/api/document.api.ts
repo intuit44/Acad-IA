@@ -153,3 +153,19 @@ export async function fetchPlanMapaPreview(
     source: 'local-html',
   }
 }
+
+export function fetchDocumentoEditable(
+  entidad: 'plan' | 'asignatura',
+  id: string,
+  marcasWord: Record<string, string>,
+) {
+  return invokeEdge<Blob>(
+    EDGE.carbone_io_wrapper,
+    {
+      action: 'downloadReport',
+      ...(entidad === 'plan' ? { plan_estudio_id: id } : { asignatura_id: id }),
+      body: { marcasWord },
+    },
+    { responseType: 'blob' },
+  )
+}

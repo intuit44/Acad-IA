@@ -119,6 +119,7 @@ export const planOptions = (planId: UUID) =>
   queryOptions({
     queryKey: qk.plan(planId),
     queryFn: () => plans_get(planId),
+    refetchOnWindowFocus: 'always',
     retry: noRetryOnNotFound,
   })
 
@@ -210,6 +211,7 @@ export const subjectOptions = (subjectId: UUID) =>
   queryOptions({
     queryKey: qk.asignatura(subjectId),
     queryFn: () => subjects_get(subjectId),
+    refetchOnWindowFocus: 'always',
     retry: noRetryOnNotFound,
   })
 

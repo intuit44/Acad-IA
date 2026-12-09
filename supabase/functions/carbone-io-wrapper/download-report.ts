@@ -2056,20 +2056,27 @@ async function renderDocxTemplateWithRichtext(input: {
   const { convertTo, ...bodyWithoutConvert } = input.body
   const wantsPdf = convertTo === 'pdf'
   const data = isRecord(input.body.data) ? input.body.data : {}
+  const datosDePlantilla = { ...data }
+  const anidados = isRecord(data.datos) ? { ...data.datos } : undefined
+  if (anidados) datosDePlantilla.datos = anidados
+  const marcadores = new Map<string, string>()
+  function marcar(registro: Record<string, unknown>, clave: string) {
+    const html = registro[clave]
+    if (typeof html !== 'string' || !/<\/?[a-z][\s\S]*>/i.test(html)) return
+    const marca = 'ACADIARICHTEXT' + crypto.randomUUID().replaceAll('-', '')
+    marcadores.set(marca, html.replace(/(?:<p(?: [^>]+)?>(?:&nbsp;|\s|<br\s*\/?>)*<\/p>\s*)+$/i, ''))
+    registro[clave] = marca
+  }
+  for (const clave of input.richtextKeys) {
+    marcar(datosDePlantilla, clave)
+    if (anidados) marcar(anidados, clave)
+  }
   const renderedDocx = ensureCarboneDownload(
-    await input.carbone.render(
-      input.templateId,
-      wantsPdf ? bodyWithoutConvert : input.body,
-      { download: true },
-    ),
+    await input.carbone.render(input.templateId, { ...bodyWithoutConvert, data: datosDePlantilla }, { download: true }),
   )
-
   const patchedDocx = postProcessRenderedDocxRichtext(
-    renderedDocx.buffer,
-    data,
-    input.richtextKeys,
+    renderedDocx.buffer, data, input.richtextKeys, marcadores,
   )
-
   if (!wantsPdf) {
     return {
       ...renderedDocx,
@@ -2087,6 +2094,27 @@ async function renderDocxTemplateWithRichtext(input: {
       { download: true },
     ),
   )
+}
+
+function insertarMarcasWord(
+  data: Record<string, unknown>,
+  definicion: unknown,
+  marcas: unknown,
+  clavesFijas: ReadonlyArray<{ key: string }>,
+) {
+  if (marcas === undefined) return
+  const entradas = z.record(z.string().regex(/^ACADIA[A-F0-9]{32}X[0-9]{1,4}Z$/)).parse(marcas)
+  const propiedades = isRecord(definicion) && isRecord(definicion.properties)
+    ? definicion.properties
+    : {}
+  const datos = isRecord(data.datos) ? { ...data.datos } : null
+  if (datos) data.datos = datos
+  const fijas = new Set(clavesFijas.map((campo) => campo.key))
+  for (const [clave, marca] of Object.entries(entradas)) {
+    if (!Object.hasOwn(propiedades, clave)) continue
+    if (Object.hasOwn(data, clave) && !fijas.has(clave)) data[clave] = marca
+    if (datos) datos[clave] = marca
+  }
 }
 
 export async function handleDownloadReportAction(args: {
@@ -2152,7 +2180,8 @@ export async function handleDownloadReportAction(args: {
     )
     const richtextKeys = collectRichtextKeys(ctx.definicion)
 
-    const { data: _ignoredData, ...extraBody } = input.body
+    const { data: _ignoredData, marcasWord, ...extraBody } = input.body
+    insertarMarcasWord(data, ctx.definicion, marcasWord, CAMPOS_SIEMPRE_PLAN)
     const result = await renderDocxTemplateWithRichtext({
       carbone,
       templateId,
@@ -2176,10 +2205,25 @@ export async function handleDownloadReportAction(args: {
 
   // Permitimos overrides/extra opcionales desde el cliente (p. ej. convertTo),
   // pero ignoramos cualquier `data` que mande para no romper la garantía.
-  const { data: _ignoredData, ...extraBody } = input.body as Record<
+  const { data: _ignoredData, marcasWord, ...extraBody } = input.body as Record<
     string,
     unknown
   >
+  insertarMarcasWord(data, ctx.definicion, marcasWord, CAMPOS_SIEMPRE_ASIGNATURA)
+  if (isRecord(marcasWord) && Array.isArray(data.contenido_tematico)) {
+    data.contenido_tematico = data.contenido_tematico.map((unidad, i) => {
+      if (!isRecord(unidad) || !Array.isArray(unidad.temas)) return unidad
+      return {
+        ...unidad,
+        titulo: marcasWord['unidad.' + i] ?? unidad.titulo,
+        temas: unidad.temas.map((tema, j) => {
+          const marca = marcasWord['tema.' + i + '.' + j]
+          if (isRecord(tema)) return { ...tema, nombre: marca ?? tema.nombre }
+          return typeof tema === 'string' ? { nombre: marca ?? tema } : tema
+        }),
+      }
+    })
+  }
   const result = await renderDocxTemplateWithRichtext({
     carbone,
     templateId,

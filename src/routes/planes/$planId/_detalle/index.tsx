@@ -6,17 +6,21 @@ import type { CommentHighlight } from '@/components/editor/comment-highlights'
 import type { ComentarioReferencia } from '@/data/types/domain'
 import type { FundamentoPlan } from '@/lib/plan-fundamentos'
 import type { DatosGeneralesField } from '@/types/plan'
+import type { Json } from '@/types/supabase'
 
+import { CambiosPendientesWord } from '@/components/editor/CambiosPendientesWord'
 import { CampoCanvasCard } from '@/components/editor/CampoCanvasCard'
 import { CampoValorCard } from '@/components/editor/CampoValorCard'
 import { Button } from '@/components/ui/button'
 import { lateralConfetti } from '@/components/ui/lateral-confetti'
 import { TabPanelSkeleton } from '@/components/ui/route-pending-skeleton'
-import { useFieldDrafts, usePlan, useUpdatePlanFields } from '@/data'
+import { useFieldDrafts, usePlan } from '@/data'
+import { valorNarrativo } from '@/data/api/campos-academicos.api'
 import {
   requestAdminOverrideReason,
   usePlanCapabilities,
 } from '@/data/auth/planCapabilities'
+import { useGuardarCampoAcademico } from '@/data/hooks/useGuardarCampoAcademico'
 import { useComentariosPlan } from '@/data/hooks/useWorkflow'
 import { ejemploDeEsquema } from '@/lib/campo-ejemplos'
 import {
@@ -55,7 +59,8 @@ function DatosGeneralesPage() {
   const canUseIA = capabilities.canUseIA
 
   const location = useLocation()
-  const updatePlan = useUpdatePlanFields()
+
+  const guardarNarrativo = useGuardarCampoAcademico('plan', planId)
   const { data: comentarios } = useComentariosPlan(planId)
 
   // Decide únicamente dónde se leen los fundamentos: dentro del flujo normal
@@ -93,9 +98,7 @@ function DatosGeneralesPage() {
   }, [location.state])
 
   /**
-   * Campos de la estructura, derivados de la query (no copiados a estado
-   * local: `useUpdatePlanFields` es optimista y escribe en `qk.plan`, así que
-   * el valor guardado vuelve por aquí sin una segunda fuente de verdad).
+   * Los campos y valores guardados se derivan de la consulta del plan.
    *
    * Conservamos el orden íntegro de la estructura para el estado habitual de
    * la pantalla. Los fundamentos se separan además para poder enfocarlos como
@@ -197,63 +200,27 @@ function DatosGeneralesPage() {
     }
   }, [canEditPlan, canUseIA, capabilities, data])
 
-  const prepararDatosActualizados = (
-    planData: any,
+  const revisionCampo = (clave: string) =>
+    (data?.datos as Record<string, Json> | null)?.[clave] ?? null
+
+  const guardarCampo = async (
     campo: DatosGeneralesField,
     valor: string,
+    revision = revisionCampo(campo.clave),
   ) => {
-    const currentValue = planData.datos[campo.clave]
-    let newValue: any
-
-    if (
-      typeof currentValue === 'object' &&
-      currentValue !== null &&
-      'description' in currentValue
-    ) {
-      newValue = {
-        ...currentValue,
-        description: String(coerceValueForSchema(valor, campo.schema) ?? ''),
-      }
-    } else {
-      newValue = coerceValueForSchema(valor, campo.schema)
-    }
-
-    return {
-      ...planData.datos,
-      [campo.clave]: newValue,
-    }
-  }
-
-  /**
-   * Única vía de escritura de un campo, la use el usuario a mano o el agente de
-   * IA: ambos necesitan el mismo override de administrador, la misma
-   * conservación de la forma `{ description }` del valor y la misma promesa
-   * resuelta para poder encadenar (aplicar / deshacer).
-   *
-   * Devuelve `false` cuando el usuario cancela el motivo del override; lanza si
-   * la escritura falla, para que quien la disparó pueda reaccionar.
-   */
-  const guardarCampo = async (campo: DatosGeneralesField, valor: string) => {
     if (!data?.datos) return false
-    if (valor === campo.value) return true
-
-    const adminOverrideReason = campo.requiresAdminOverride
+    const motivo = campo.requiresAdminOverride
       ? await requestAdminOverrideReason(
           'editar un campo del plan fuera de su etapa normal',
         )
       : null
-    if (campo.requiresAdminOverride && !adminOverrideReason) return false
-
-    const datosActualizados = prepararDatosActualizados(data, campo, valor)
-    await updatePlan.mutateAsync({
-      planId,
-      patch: { datos: datosActualizados },
-      adminOverrideReason,
-    })
-
-    return true
+    if (campo.requiresAdminOverride && !motivo) return false
+    const nuevo =
+      campo.tipo === 'richtext'
+        ? valorNarrativo(revision, valor)
+        : (coerceValueForSchema(valor, campo.schema) as Json)
+    return guardarNarrativo(campo.clave, revision, nuevo, motivo)
   }
-
   const renderCampo = (campo: CampoDelPlan, destacado = false) => {
     const borrador = draftsMap?.get(campo.clave) ?? null
 
@@ -270,7 +237,8 @@ function DatosGeneralesPage() {
           highlights={highlightsByClave.get(campo.clave) ?? []}
           destacado={destacado}
           placeholder={campo.fundamento?.placeholder}
-          onAplicar={(html) => guardarCampo(campo, html)}
+          revision={revisionCampo(campo.clave)}
+          onAplicar={(html, revision) => guardarCampo(campo, html, revision)}
         />
       )
     }
@@ -290,6 +258,7 @@ function DatosGeneralesPage() {
 
   return (
     <div className="animate-in fade-in space-y-pagina duration-500">
+      <CambiosPendientesWord entidad="plan" id={planId} />
       {fundamentos.length > 0 && (
         <section
           aria-labelledby="titulo-fundamentos"

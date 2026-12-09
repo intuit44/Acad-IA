@@ -1,3 +1,4 @@
+import { limpiarEtiquetaTematica } from './etiquetaTematica.ts'
 /**
  * Registro canónico de "campos siempre incluidos" + constructor determinista
  * del JSON que se envía a Carbone.IO.
@@ -267,7 +268,20 @@ export const CAMPOS_SIEMPRE_ASIGNATURA: ReadonlyArray<
   {
     key: 'contenido_tematico',
     title: 'Contenido temático',
-    resolve: (c) => asArray(c.asig.contenido_tematico),
+    resolve: (c) => asArray(c.asig.contenido_tematico).map((unidad) => {
+      if (!isRecord(unidad) || !Array.isArray(unidad.temas)) return unidad
+      return {
+        ...unidad,
+        titulo: typeof unidad.titulo === 'string' ? limpiarEtiquetaTematica(unidad.titulo) : unidad.titulo,
+        temas: unidad.temas.map((tema) => {
+          if (typeof tema === 'string') return { nombre: limpiarEtiquetaTematica(tema) }
+          if (isRecord(tema) && typeof tema.nombre === 'string') {
+            return { ...tema, nombre: limpiarEtiquetaTematica(tema.nombre) }
+          }
+          return tema
+        }),
+      }
+    }),
   },
   {
     key: 'criterios_de_evaluacion',

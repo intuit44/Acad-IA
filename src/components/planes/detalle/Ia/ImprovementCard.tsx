@@ -1,8 +1,12 @@
 import { Check, Loader2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 
+import type { Json } from '@/types/supabase'
+
 import { Button } from '@/components/ui/button'
-import { useUpdatePlanFields, useUpdateRecommendationApplied } from '@/data'
+import { useUpdateRecommendationApplied } from '@/data'
+import { valorNarrativo } from '@/data/api/campos-academicos.api'
+import { useGuardarCampoAcademico } from '@/data/hooks/useGuardarCampoAcademico'
 import {
   getOrganicMotion,
   gsap,
@@ -29,7 +33,8 @@ export const ImprovementCard = ({
   onApplySuccess?: (key: string) => void
 }) => {
   const [localApplied, setLocalApplied] = useState<Array<string>>([])
-  const updatePlan = useUpdatePlanFields()
+  const guardarCampo = useGuardarCampoAcademico('plan', planId)
+  const [campoPendiente, setCampoPendiente] = useState<string>()
   const updateAppliedStatus = useUpdateRecommendationApplied()
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -58,51 +63,29 @@ export const ImprovementCard = ({
     { scope: listRef, dependencies: [suggestions.length] },
   )
 
-  const handleApply = (key: string, newValue: string) => {
+  const handleApply = async (key: string, newValue: string) => {
     if (!currentDatos) return
-    const currentValue = currentDatos[key]
-    let finalValue: any
-
-    if (
-      typeof currentValue === 'object' &&
-      currentValue !== null &&
-      'description' in currentValue
-    ) {
-      finalValue = { ...currentValue, description: newValue }
-    } else {
-      finalValue = newValue
+    const revision = (currentDatos[key] as Json | undefined) ?? null
+    setCampoPendiente(key)
+    try {
+      if (
+        !(await guardarCampo(key, revision, valorNarrativo(revision, newValue)))
+      )
+        return
+      setLocalApplied((prev) => [...prev, key])
+      onApplySuccess?.(key)
+      if (dbMessageId) {
+        updateAppliedStatus.mutate({
+          mensajeId: dbMessageId,
+          campoAfectado: key,
+          conversationId: activeChatId ?? undefined,
+        })
+      }
+      onApply?.(key, newValue)
+    } finally {
+      setCampoPendiente(undefined)
     }
-
-    const datosActualizados = {
-      ...currentDatos,
-      [key]: finalValue,
-    }
-
-    updatePlan.mutate(
-      {
-        planId: planId,
-        patch: { datos: datosActualizados },
-      },
-      {
-        onSuccess: () => {
-          setLocalApplied((prev) => [...prev, key])
-
-          if (onApplySuccess) onApplySuccess(key)
-
-          if (dbMessageId) {
-            updateAppliedStatus.mutate({
-              mensajeId: dbMessageId,
-              campoAfectado: key,
-              conversationId: activeChatId ?? undefined,
-            })
-          }
-
-          if (onApply) onApply(key, newValue)
-        },
-      },
-    )
   }
-
   return (
     <div
       ref={listRef}
@@ -110,9 +93,7 @@ export const ImprovementCard = ({
     >
       {suggestions.map((sug) => {
         const isApplied = sug.applied === true || localApplied.includes(sug.key)
-        const isUpdating =
-          updatePlan.isPending &&
-          updatePlan.variables.patch.datos?.[sug.key] !== undefined
+        const isUpdating = campoPendiente === sug.key
 
         return (
           <div

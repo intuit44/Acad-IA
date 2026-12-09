@@ -82,6 +82,10 @@ export function supabaseBrowser(): SupabaseClient<Database> {
 
   _client = createClient<Database>(url, anonKey, {
     auth: {
+      ...(typeof location !== 'undefined' &&
+      /\/word\.html$/.test(location.pathname)
+        ? { storageKey: 'acadia-word-auth' }
+        : {}),
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: true,
@@ -111,6 +115,10 @@ export function supabaseBrowserWithHeaders(
 
   const cliente = createClient<Database>(url, anonKey, {
     auth: {
+      ...(typeof location !== 'undefined' &&
+      /\/word\.html$/.test(location.pathname)
+        ? { storageKey: 'acadia-word-auth' }
+        : {}),
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: true,

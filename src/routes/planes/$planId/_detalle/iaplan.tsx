@@ -11,6 +11,7 @@ import type {
   AIChatMessage,
   AIChatSendPayload,
 } from '@/components/ia/AIChatWorkspace'
+import type { Json } from '@/types/supabase'
 
 import { AIChatWorkspace } from '@/components/ia/AIChatWorkspace'
 import {
@@ -33,10 +34,10 @@ import {
   useUpdateAsignatura,
   useUpdateConversationStatus,
   useUpdateConversationTitle,
-  useUpdatePlanFields,
   useUpdateRecommendationApplied,
 } from '@/data'
 import { agente_accion, esRechazo } from '@/data/api/agente.api'
+import { guardarCamposAcademicos } from '@/data/api/campos-academicos.api'
 import {
   openai_response_cancel,
   resolverResultadoCancelacion,
@@ -148,7 +149,7 @@ export function IaPlanChatView({
   const { mutateAsync: sendChat } = useAIPlanChat()
   const { mutateAsync: updateStatusAsync } = useUpdateConversationStatus()
   const { mutateAsync: updateTitleAsync } = useUpdateConversationTitle()
-  const { mutateAsync: updatePlanAsync } = useUpdatePlanFields()
+
   const { mutateAsync: updateAppliedStatusAsync } =
     useUpdateRecommendationApplied()
   const { data: lastConversation, isLoading: isLoadingConv } =
@@ -185,7 +186,8 @@ export function IaPlanChatView({
 
   const availableFields = useMemo<Array<AIChatField>>(() => {
     const definicion = data?.estructuras_plan?.definicion as
-      EstructuraDefinicion | undefined
+      | EstructuraDefinicion
+      | undefined
 
     if (!definicion?.properties) return []
 
@@ -719,35 +721,23 @@ Enfoque indicado: ${payload.content}`,
 
     setIsSending(true)
     try {
-      const datosActualizados = {
-        ...(data.datos as Record<string, unknown>),
-      }
-
-      for (const sug of sugerencias) {
-        const key = sug.key
-        const newValue = tryParseChatValue(sug.newValue)
-        const currentValue = datosActualizados[key]
-
-        if (
-          typeof currentValue === 'object' &&
-          currentValue !== null &&
-          'description' in currentValue
-        ) {
-          datosActualizados[key] = { ...currentValue, description: newValue }
-        } else {
-          datosActualizados[key] = newValue
+      const datos = data.datos as Record<string, Json>
+      const cambios = sugerencias.map((sug) => {
+        const clave = sug.key
+        const revision = datos[clave] ?? null
+        const valor = tryParseChatValue(sug.newValue) as Json
+        const envuelto =
+          typeof revision === 'object' &&
+          revision !== null &&
+          !Array.isArray(revision) &&
+          'description' in revision
+        return {
+          clave,
+          revision,
+          valor: envuelto ? { ...revision, description: valor } : valor,
         }
-      }
-
-      const planActualizado = await updatePlanAsync({
-        planId: planId,
-        patch: { datos: datosActualizados },
       })
-
-      // Escribir la respuesta canónica evita depender de que el refetch termine
-      // antes de que la ruta de Datos Generales vuelva a renderizar.
-      queryClient.setQueryData(qk.plan(planId), planActualizado)
-
+      await guardarCamposAcademicos('plan', planId, cambios)
       // El chat y la ficha de datos generales comparten la consulta del plan.
       // Revalidarla aquí evita que la ficha conserve la versión anterior hasta
       // que el usuario recargue la página.

@@ -5,7 +5,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CommentHighlight } from '@/components/editor/comment-highlights'
 import type { BorradorCampo } from '@/data'
 import type { Asignatura, ComentarioReferencia } from '@/data/types/domain'
+import type { Json } from '@/types/supabase'
 
+import { CambiosPendientesWord } from '@/components/editor/CambiosPendientesWord'
 import { CampoCanvasCard } from '@/components/editor/CampoCanvasCard'
 import { EditorCampoModal } from '@/components/editor/EditorCampoModal'
 import { RichTextContent } from '@/components/editor/RichTextContent'
@@ -29,11 +31,13 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { useFieldDrafts, usePlan } from '@/data'
+import { valorNarrativo } from '@/data/api/campos-academicos.api'
 import {
   requestAdminOverrideReason,
   useAsignaturaCapabilities,
 } from '@/data/auth/planCapabilities'
-import { useSubject, useUpdateAsignatura } from '@/data/hooks/useSubjects'
+import { useGuardarCampoAcademico } from '@/data/hooks/useGuardarCampoAcademico'
+import { useSubject } from '@/data/hooks/useSubjects'
 import { useComentariosPlan } from '@/data/hooks/useWorkflow'
 import { ReintentarGeneracionAsignaturaButton } from '@/features/asignaturas/ReintentarGeneracionAsignaturaButton'
 import {
@@ -92,28 +96,19 @@ export default function AsignaturaDetailPage() {
   })
   const { data: asignaturaApi, refetch: refetchAsignatura } =
     useSubject(asignaturaId)
-  const updateAsignatura = useUpdateAsignatura()
+  const guardarDato = useGuardarCampoAcademico('asignatura', asignaturaId)
 
-  // La caché de `qk.asignatura` es la única fuente de verdad: la mutación
-  // optimista la escribe al instante (con rollback), así que basta fusionar
-  // el dato editado sobre los `datos` que reporta la query.
   const handlePersistDatoGeneral = async (
     clave: string,
-    value: any,
+    value: Json,
     adminOverrideReason?: string | null,
   ) => {
-    const datosActuales = (asignaturaApi as any)?.datos
-    const baseDatos = isRecord(datosActuales) ? datosActuales : {}
-
-    await updateAsignatura.mutateAsync({
-      asignaturaId,
-      patch: {
-        datos: { ...baseDatos, [clave]: value },
-      },
-      adminOverrideReason,
-    })
+    const datos = asignaturaApi?.datos
+    const revision = isRecord(datos) ? (datos[clave] ?? null) : null
+    if (!(await guardarDato(clave, revision, value, adminOverrideReason))) {
+      throw new Error('No se pudo guardar el campo.')
+    }
   }
-
   /* ---------- sincronizar API ---------- */
   useEffect(() => {
     if (
@@ -148,6 +143,7 @@ function DatosGenerales({
   })
   const { data: data, isLoading: isLoading } = useSubject(asignaturaId)
   const { data: draftsMap } = useFieldDrafts('asignatura', asignaturaId)
+  const guardarNarrativo = useGuardarCampoAcademico('asignatura', asignaturaId)
   const { planId } = useParams({
     from: '/planes/$planId/asignaturas/$asignaturaId',
   })
@@ -236,6 +232,7 @@ function DatosGenerales({
 
   return (
     <div ref={sectionRef} className="pb-region">
+      <CambiosPendientesWord entidad="asignatura" id={asignaturaId} />
       {data?.estado === 'fallida' && capabilities.canUseIA ? (
         <div className="gap-control mb-grupo flex items-center">
           <Badge variant="destructive">Generación fallida</Badge>
@@ -302,19 +299,20 @@ function DatosGenerales({
                 entidadId={asignaturaId}
                 borrador={draftsMap?.get(key) ?? null}
                 highlights={highlightsByClave.get(key) ?? []}
-                onAplicar={async (html) => {
+                revision={valoresActuales[key] ?? null}
+                onAplicar={async (html, revision) => {
                   const reason = needsOverride
                     ? await requestAdminOverrideReason(
                         'editar una asignatura fuera de la etapa normal del plan',
                       )
                     : null
                   if (needsOverride && !reason) return false
-                  try {
-                    await onPersistDato(key, html, reason)
-                    return true
-                  } catch {
-                    return false
-                  }
+                  return guardarNarrativo(
+                    key,
+                    revision,
+                    valorNarrativo(revision, html),
+                    reason,
+                  )
                 }}
               />
             )

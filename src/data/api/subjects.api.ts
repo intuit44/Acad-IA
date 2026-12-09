@@ -1,3 +1,4 @@
+import { limpiarEtiquetaTematica } from '../../../supabase/functions/_shared/etiquetaTematica'
 import {
   supabaseBrowser,
   supabaseBrowserParaEscritura,
@@ -232,7 +233,20 @@ export async function subjects_get(subjectId: UUID): Promise<AsignaturaDetail> {
   if (!data) {
     throw new ApiError('Asignatura no encontrada.', 'SUBJECT_NOT_FOUND')
   }
-  return data as unknown as AsignaturaDetail
+  const detalle = data as unknown as AsignaturaDetail
+  return {
+    ...detalle,
+    contenido_tematico:
+      detalle.contenido_tematico?.map((unidad) => ({
+        ...unidad,
+        titulo: limpiarEtiquetaTematica(unidad.titulo),
+        temas: unidad.temas.map((tema) =>
+          typeof tema === 'string'
+            ? limpiarEtiquetaTematica(tema)
+            : { ...tema, nombre: limpiarEtiquetaTematica(tema.nombre) },
+        ),
+      })) ?? null,
+  }
 }
 
 export async function subjects_history(
@@ -456,17 +470,19 @@ export async function generate_subject_suggestions(
     { headers: { 'Content-Type': 'application/json' } },
   )
 
-  return raw.map((s): SugerenciaAsignatura => ({
-    nombre: s.nombre,
-    codigo: s.codigo,
-    tipo: s.tipo ?? null,
-    creditos: s.creditos ?? null,
-    horasAcademicas: s.horasAcademicas ?? null,
-    horasIndependientes: s.horasIndependientes ?? null,
-    numeroCiclo: s.numeroCiclo ?? null,
-    lineaCurricular: s.lineaCurricular?.trim() || null,
-    descripcion: s.descripcion,
-  }))
+  return raw.map(
+    (s): SugerenciaAsignatura => ({
+      nombre: s.nombre,
+      codigo: s.codigo,
+      tipo: s.tipo ?? null,
+      creditos: s.creditos ?? null,
+      horasAcademicas: s.horasAcademicas ?? null,
+      horasIndependientes: s.horasIndependientes ?? null,
+      numeroCiclo: s.numeroCiclo ?? null,
+      lineaCurricular: s.lineaCurricular?.trim() || null,
+      descripcion: s.descripcion,
+    }),
+  )
 }
 
 export async function ai_generate_subject(

@@ -6,7 +6,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import {
   ai_generate_subject,
@@ -41,10 +41,12 @@ import {
   subjectHistorialOptions,
   subjectOptions,
 } from '../query/queryOptions'
+import { freshChannel } from '../realtime/freshChannel'
 import {
   serializeGenerationDraft,
   watchSubjectGeneration,
 } from '../realtime/watchAIGeneration'
+import { supabaseBrowser } from '../supabase/client'
 
 import type {
   AISubjectUnifiedInput,
@@ -98,7 +100,8 @@ function subjectDeAlgunaLista(
     const preview = {
       ...asignatura,
       contenido_tematico: asignatura.contenido_tematico as
-        AsignaturaDetail['contenido_tematico'] | null,
+        | AsignaturaDetail['contenido_tematico']
+        | null,
       planes_estudio: plan ?? null,
       estructuras_asignatura: null,
     }
@@ -187,6 +190,34 @@ function subjectDeAlgunaLista(
 
 export function useSubject(subjectId: UUID | null | undefined) {
   const qc = useQueryClient()
+
+  useEffect(() => {
+    if (!subjectId || isTempId(subjectId)) return
+
+    const supabase = supabaseBrowser()
+    const channel = freshChannel(supabase, 'asignatura-detail-' + subjectId)
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'asignaturas',
+          filter: 'id=eq.' + subjectId,
+        },
+        () => {
+          if (qc.isMutating({ mutationKey: mk.asignaturaUpdate() })) return
+          void qc.invalidateQueries(
+            { queryKey: qk.asignatura(subjectId), exact: true },
+            { cancelRefetch: false },
+          )
+        },
+      )
+      .subscribe()
+
+    return () => {
+      void supabase.removeChannel(channel)
+    }
+  }, [qc, subjectId])
 
   return useQuery({
     ...subjectOptions(subjectId as UUID),

@@ -1470,6 +1470,30 @@ export type Database = {
           },
         ]
       }
+      borradores_documentos_word: {
+        Row: {
+          id: string
+          usuario_id: string
+          entidad: string
+          entidad_id: string
+          version_documento: string
+          revision: string
+          cambios: Json
+          actualizado_en: string
+        }
+        Insert: {
+          id: string
+          usuario_id?: string
+          entidad: string
+          entidad_id: string
+          version_documento: string
+          revision: string
+          cambios: Json
+          actualizado_en?: string
+        }
+        Update: Partial<Database['public']['Tables']['borradores_documentos_word']['Insert']>
+        Relationships: []
+      }
       borradores_campo: {
         Row: {
           actualizado_en: string
@@ -5592,6 +5616,46 @@ export type Database = {
       }
     }
     Functions: {
+      campos_academicos: {
+        Args: { p_entidad: string; p_id: string }
+        Returns: Array<{
+          clave: string
+          esquema: Json
+          valor: Json
+          editable: boolean
+        }>
+      }
+      guardar_campo_academico: {
+        Args: {
+          p_entidad: string
+          p_id: string
+          p_clave: string
+          p_revision: Json
+          p_valor: Json
+          p_numero_ciclo?: number
+        }
+        Returns: Json
+      }
+      aplicar_borrador_documento_word: {
+        Args: { p_id: string; p_revision: string; p_campo?: string }
+        Returns: undefined
+      }
+      estado_documento_word: {
+        Args: { p_entidad: string; p_id: string }
+        Returns: Array<{ version: string; borrador: boolean }>
+      }
+      guardar_documento_word_v2: {
+        Args: { p_entidad: string; p_id: string; p_version: string; p_cambios: Json }
+        Returns: string
+      }
+      guardar_documento_word: {
+        Args: { p_entidad: string; p_id: string; p_version: string; p_cambios: Json }
+        Returns: string
+      }
+      guardar_campos_academicos: {
+        Args: { p_entidad: string; p_id: string; p_cambios: Json }
+        Returns: undefined
+      }
       activar_cron_documentos_academicos: { Args: never; Returns: boolean }
       activar_cron_recuperacion_ia: { Args: never; Returns: boolean }
       actualizar_estructura_plan_definicion: {
